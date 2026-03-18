@@ -6,7 +6,7 @@ import { LOCAL_PROVIDERS } from '~/lib/stores/settings';
 interface ConfiguredProvider {
   name: string;
   isConfigured: boolean;
-  configMethod: 'environment' | 'none';
+  configMethod: 'environment' | 'runtime' | 'none';
 }
 
 interface ConfiguredProvidersResponse {
@@ -21,12 +21,16 @@ export const loader: LoaderFunction = async ({ context }) => {
   try {
     const llmManager = LLMManager.getInstance(context?.cloudflare?.env as any);
     const configuredProviders: ConfiguredProvider[] = [];
+    const localProviderDefaults: Record<string, { baseUrl?: string }> = {
+      Ollama: { baseUrl: 'http://127.0.0.1:11434' },
+      LMStudio: { baseUrl: 'http://127.0.0.1:1234' },
+    };
 
     // Check each local provider for environment configuration
     for (const providerName of LOCAL_PROVIDERS) {
       const providerInstance = llmManager.getProvider(providerName);
       let isConfigured = false;
-      let configMethod: 'environment' | 'none' = 'none';
+      let configMethod: 'environment' | 'runtime' | 'none' = 'none';
 
       if (providerInstance) {
         const config = providerInstance.config;
@@ -81,6 +85,24 @@ export const loader: LoaderFunction = async ({ context }) => {
           if (isValidApiToken) {
             isConfigured = true;
             configMethod = 'environment';
+          }
+        }
+
+        // Runtime detection fallback for local providers (e.g., Ollama at localhost)
+        if (!isConfigured && providerInstance.getDynamicModels) {
+          try {
+            const defaultSettings = localProviderDefaults[providerName];
+            const runtimeModels = await llmManager.getModelListFromProvider(providerInstance, {
+              providerSettings: defaultSettings ? { [providerName]: defaultSettings } : undefined,
+              serverEnv: context?.cloudflare?.env as unknown as Record<string, string> | undefined,
+            });
+
+            if (runtimeModels.length > 0) {
+              isConfigured = true;
+              configMethod = 'runtime';
+            }
+          } catch {
+            // Keep provider as unconfigured if runtime detection fails
           }
         }
       }
