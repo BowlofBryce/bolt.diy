@@ -61,7 +61,7 @@ const isBrowser = typeof window !== 'undefined';
 interface ConfiguredProvider {
   name: string;
   isConfigured: boolean;
-  configMethod: 'environment' | 'none';
+  configMethod: 'environment' | 'runtime' | 'none';
 }
 
 // Fetch configured providers from server
@@ -136,8 +136,8 @@ const autoEnableConfiguredProviders = async () => {
 
     let hasChanges = false;
 
-    configuredProviders.forEach(({ name, isConfigured, configMethod }) => {
-      if (isConfigured && configMethod === 'environment' && LOCAL_PROVIDERS.includes(name)) {
+    configuredProviders.forEach(({ name, isConfigured }) => {
+      if (isConfigured && LOCAL_PROVIDERS.includes(name)) {
         const currentProvider = currentSettings[name];
 
         if (currentProvider) {
